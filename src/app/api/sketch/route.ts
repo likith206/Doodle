@@ -1,8 +1,18 @@
+import { execFile } from "node:child_process";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { promisify } from "node:util";
 import sharp from "sharp";
 import { z } from "zod";
 import { ApiError, handle } from "@/lib/api";
 
+export const runtime = "nodejs";
+
+const execFileAsync = promisify(execFile);
+
 const MAX_BYTES = 10 * 1024 * 1024;
+const INFERENCE_TIMEOUT_MS = 120_000;
 
 const sketchSchema = z.object({
   imageDataUrl: z
@@ -14,67 +24,85 @@ const sketchSchema = z.object({
     ),
 });
 
-const SOBEL_KERNELS: readonly number[][] = [
-  [-1, 0, 1, -2, 0, 2, -1, 0, 1],
-  [1, 0, -1, 2, 0, -2, 1, 0, -1],
-  [-1, -2, -1, 0, 0, 0, 1, 2, 1],
-  [1, 2, 1, 0, 0, 0, -1, -2, -1],
-];
+interface InferenceResult {
+  ok?: boolean;
+  modelType?: "custom" | "ensemble" | "pretrained";
+}
 
-/**
- * Converts an uploaded photo into high-resolution, anti-aliased black-ink
- * doodle outlines on pure white using 4-directional Sobel edge detection.
- */
-async function renderSketchDoodle(input: Buffer): Promise<Buffer> {
-  const base = await sharp(input)
-    .rotate()
-    .resize(1600, 1600, { fit: "inside" })
-    .greyscale()
-    .median(3)
-    .blur(0.5)
-    .toColourspace("b-w")
-    .png()
-    .toBuffer();
+function resolveProviderLabel(modelType?: InferenceResult["modelType"]): string {
+  if (modelType === "custom") return "Local Custom Model (Trained)";
+  if (modelType === "ensemble") return "Local Anime2Sketch + Lineart AI";
+  return "Local PyTorch Doodle AI";
+}
 
-  const directionalEdges = await Promise.all(
-    SOBEL_KERNELS.map((kernel) =>
-      sharp(base).convolve({ width: 3, height: 3, kernel }).png().toBuffer(),
-    ),
-  );
+function parseInferenceStdout(stdout: string): InferenceResult {
+  const lines = stdout
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const lastLine = lines.at(-1);
+  if (!lastLine) return {};
+  try {
+    return JSON.parse(lastLine) as InferenceResult;
+  } catch {
+    return {};
+  }
+}
 
-  const combined = await sharp(directionalEdges[0])
-    .composite(
-      directionalEdges.slice(1).map((edgeBuffer) => ({
-        input: edgeBuffer,
-        blend: "lighten" as const,
-      })),
-    )
-    .png()
-    .toBuffer();
+async function generateLocalDoodle(inputBuffer: Buffer): Promise<{
+  sketchDataUrl: string;
+  provider: string;
+}> {
+  const scriptPath = path.join(process.cwd(), "ml", "infer_doodle.py");
+  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "doodle-infer-"));
+  const inputPath = path.join(tmpDir, "input.png");
+  const outputPath = path.join(tmpDir, "output.png");
 
-  const crispEdges = await sharp(combined).linear(4.2, -160).png().toBuffer();
+  try {
+    await sharp(inputBuffer).rotate().png().toFile(inputPath);
 
-  return await sharp(crispEdges)
-    .negate({ alpha: false })
-    .png({ quality: 95 })
-    .toBuffer();
+    const { stdout } = await execFileAsync(
+      "python",
+      [scriptPath, "--input", inputPath, "--output", outputPath],
+      {
+        cwd: process.cwd(),
+        timeout: INFERENCE_TIMEOUT_MS,
+        windowsHide: true,
+      },
+    );
+
+    const outBuffer = await readFile(outputPath);
+    const meta = parseInferenceStdout(stdout);
+    const provider = resolveProviderLabel(meta.modelType);
+
+    return {
+      sketchDataUrl: `data:image/png;base64,${outBuffer.toString("base64")}`,
+      provider,
+    };
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    const message =
+      err instanceof Error ? err.message : "Local doodle model failed.";
+    throw new ApiError(500, "local_inference_failed", message);
+  } finally {
+    await rm(tmpDir, { recursive: true, force: true });
+  }
 }
 
 export const POST = handle(async (req) => {
   const { imageDataUrl } = sketchSchema.parse(await req.json());
 
-  const base64Payload = imageDataUrl.split(",")[1];
-  if (!base64Payload) {
+  const headerMatch = imageDataUrl.match(
+    /^data:image\/[a-zA-Z+]+;base64,(.+)$/,
+  );
+  if (!headerMatch?.[1]) {
     throw new ApiError(400, "invalid_image", "Malformed image payload.");
   }
 
-  const inputBuffer = Buffer.from(base64Payload, "base64");
+  const inputBuffer = Buffer.from(headerMatch[1], "base64");
   if (inputBuffer.byteLength > MAX_BYTES) {
     throw new ApiError(413, "file_too_large", "Image must be 10 MB or less.");
   }
 
-  const sketchBuffer = await renderSketchDoodle(inputBuffer);
-  return {
-    sketchDataUrl: `data:image/png;base64,${sketchBuffer.toString("base64")}`,
-  };
+  return await generateLocalDoodle(inputBuffer);
 });

@@ -30,9 +30,8 @@ export const HomeView = ({ robot = false }: { robot?: boolean }) => {
                 Draw &amp; Guess – 10 Second Challenge
               </h2>
               <p className="text-sm text-muted">
-                Host a 2s view + 40s Draw &amp; Guess round with 153 built-in
-                non-repeating scenes across 9 categories, or upload realistic
-                photos.
+                Host a 2s view + 40s Draw &amp; Guess round with 67 built-in
+                challenge photos, or upload realistic photos.
               </p>
             </div>
 

@@ -42,3 +42,10 @@ next-env.d.ts
 
 # QA reports (tools/qa) — screenshots, Lighthouse HTML, run JSON
 /reports/
+
+# Python, local IDE & ML model weights/datasets (checkpoints exceed GitHub 100 MB limit; auto-downloaded on first run)
+__pycache__/
+*.py[cod]
+.vscode/
+ml/checkpoints/
+ml/dataset/

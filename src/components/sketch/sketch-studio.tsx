@@ -11,12 +11,14 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 interface SketchResponse {
   sketchDataUrl: string;
+  provider?: string;
 }
 
 export const SketchStudio = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [sourceDataUrl, setSourceDataUrl] = useState<string | null>(null);
   const [sketchDataUrl, setSketchDataUrl] = useState<string | null>(null);
+  const [providerName, setProviderName] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -59,6 +61,7 @@ export const SketchStudio = () => {
         body: JSON.stringify({ imageDataUrl: sourceDataUrl }),
       });
       setSketchDataUrl(data.sketchDataUrl);
+      setProviderName(data.provider ?? "Local PyTorch Doodle AI");
     } catch (err) {
       const message =
         err instanceof ApiClientError
@@ -73,6 +76,7 @@ export const SketchStudio = () => {
   const handleReset = () => {
     setSourceDataUrl(null);
     setSketchDataUrl(null);
+    setProviderName(null);
     setErrorMessage(null);
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -211,8 +215,13 @@ export const SketchStudio = () => {
               </figure>
 
               <figure className="flex flex-col gap-3">
-                <figcaption className="text-xs font-semibold tracking-wider uppercase text-muted">
-                  Sketch Doodle
+                <figcaption className="flex items-center justify-between text-xs font-semibold tracking-wider uppercase text-muted">
+                  <span>Sketch Doodle</span>
+                  {sketchDataUrl && (
+                    <span className="rounded-full border border-border bg-surface px-2.5 py-0.5 text-xs">
+                      {providerName ?? "Local PyTorch Doodle AI"}
+                    </span>
+                  )}
                 </figcaption>
                 <div className="flex aspect-square items-center justify-center overflow-hidden rounded-control border border-border bg-surface-subtle p-3">
                   {sketchDataUrl ? (
