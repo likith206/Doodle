@@ -92,6 +92,11 @@ Server Components instead (no client request at all).
 `app/api/contact/route.ts` — a contact/lead endpoint. Runs out of the box
 (logs server-side); set `CONTACT_ENDPOINT` to forward leads upstream.
 
+The sketch route calls the Python inference service server-side when
+`SKETCH_API_URL` and `SKETCH_API_KEY` are set. Keep both values server-only;
+the Python service validates the matching bearer key. Local development without
+those variables continues to run `ml/infer_doodle.py` directly.
+
 ## Related
 
 [[backend/README]] · [[environment-variables]] · [[routing]] · [[data-flow]] · [[tech-stack]]

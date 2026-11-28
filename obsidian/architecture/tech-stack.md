@@ -1,6 +1,6 @@
 ---
 tags: [architecture, stable]
-updated: 2026-10-07
+updated: 2026-11-28
 ---
 
 # Tech Stack
@@ -51,6 +51,17 @@ No `framer-motion`, no CSS transitions/keyframes. See [[animation-system]] and
 | `zod` | `^4.6.5` | Schema validation — env (`src/env.ts`) + API payloads. See [[api-architecture]] |
 
 See [[smooth-scroll]] and [[data-flow]].
+
+## Python inference service
+
+The `ml/` service uses FastAPI for the HTTP API and Uvicorn as the ASGI server.
+Its dependency pins live in `ml/requirements.txt`; inference remains local to
+that service rather than a Next.js dependency.
+
+| Package | Role |
+|---------|------|
+| `fastapi` | `GET /health` and bearer-authenticated `POST /sketch` |
+| `uvicorn[standard]` | ASGI server for the Python inference deployment |
 
 ## Misc
 

@@ -5,6 +5,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import sharp from "sharp";
 import { z } from "zod";
+import { getServerEnv } from "@/env";
 import { ApiError, handle } from "@/lib/api";
 
 export const runtime = "nodejs";
@@ -25,9 +26,13 @@ const sketchSchema = z.object({
 });
 
 interface InferenceResult {
-  ok?: boolean;
   modelType?: "custom" | "ensemble" | "pretrained";
 }
+
+const remoteSketchSchema = z.object({
+  sketchDataUrl: z.string().startsWith("data:image/png;base64,"),
+  provider: z.string().optional(),
+});
 
 function resolveProviderLabel(modelType?: InferenceResult["modelType"]): string {
   if (modelType === "custom") return "Local Custom Model (Trained)";
@@ -89,6 +94,56 @@ async function generateLocalDoodle(inputBuffer: Buffer): Promise<{
   }
 }
 
+async function generateRemoteDoodle(
+  imageDataUrl: string,
+  endpoint: string,
+  apiKey: string,
+): Promise<{ sketchDataUrl: string; provider: string }> {
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      authorization: `Bearer ${apiKey}`,
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ imageDataUrl }),
+    signal: AbortSignal.timeout(INFERENCE_TIMEOUT_MS),
+  });
+
+  if (!response.ok) {
+    throw new ApiError(
+      502,
+      "inference_upstream_error",
+      "The sketch inference service failed.",
+    );
+  }
+
+  let payload: unknown;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new ApiError(
+      502,
+      "invalid_inference_response",
+      "The sketch inference service returned an invalid response.",
+    );
+  }
+
+  const result = remoteSketchSchema.safeParse(payload);
+  if (!result.success) {
+    throw new ApiError(
+      502,
+      "invalid_inference_response",
+      "The sketch inference service returned an invalid response.",
+    );
+  }
+
+  return {
+    sketchDataUrl: result.data.sketchDataUrl,
+    provider: result.data.provider ?? "Python Doodle AI",
+  };
+}
+
 export const POST = handle(async (req) => {
   const { imageDataUrl } = sketchSchema.parse(await req.json());
 
@@ -102,6 +157,30 @@ export const POST = handle(async (req) => {
   const inputBuffer = Buffer.from(headerMatch[1], "base64");
   if (inputBuffer.byteLength > MAX_BYTES) {
     throw new ApiError(413, "file_too_large", "Image must be 10 MB or less.");
+  }
+
+  const { SKETCH_API_URL, SKETCH_API_KEY, VERCEL_ENV } = getServerEnv();
+  if (SKETCH_API_URL || SKETCH_API_KEY) {
+    if (!SKETCH_API_URL || !SKETCH_API_KEY) {
+      throw new ApiError(
+        503,
+        "inference_not_configured",
+        "Sketch inference is not configured.",
+      );
+    }
+    return await generateRemoteDoodle(
+      imageDataUrl,
+      SKETCH_API_URL,
+      SKETCH_API_KEY,
+    );
+  }
+
+  if (VERCEL_ENV) {
+    throw new ApiError(
+      503,
+      "inference_not_configured",
+      "Sketch inference is not configured.",
+    );
   }
 
   return await generateLocalDoodle(inputBuffer);

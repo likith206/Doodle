@@ -19,6 +19,8 @@ Rules for handling configuration and secrets.
 
 | Name | Scope | Purpose |
 |------|-------|---------|
+| `SKETCH_API_URL` | server-only | Render Python inference endpoint, including `/sketch`. Required on Vercel for image conversion. |
+| `SKETCH_API_KEY` | server-only secret | Bearer key shared with the Render inference service. Never expose it to the browser. |
 | `NEXT_PUBLIC_SITE_URL` | public | Site origin (no trailing slash). Drives canonical URLs, OG/Twitter tags, `robots.txt`, `sitemap.xml`, JSON-LD. Unset → `VERCEL_PROJECT_PRODUCTION_URL` → `http://localhost:3000`. **Set it for a custom domain.** See [[seo-metadata]] → Origin. |
 | `VERCEL_PROJECT_PRODUCTION_URL` | server-only (Vercel system) | The project's production domain, no scheme, set by Vercel at build time — the origin fallback. Not set by hand; for a local check: `VERCEL_PROJECT_PRODUCTION_URL=x.vercel.app next build`. |
 | `VERCEL_ENV` | server-only (Vercel system) | `production` / `preview` / `development`. A `production` build **fails** while `siteConfig` holds `TODO:` placeholders. |

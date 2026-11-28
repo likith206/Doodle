@@ -1,6 +1,6 @@
 ---
 tags: [meta, changelog]
-updated: 2026-10-14
+updated: 2026-11-28
 ---
 
 # Changelog
@@ -15,6 +15,19 @@ remembering. Routine commits do not need an entry.
 For *why* the conventions are what they are, see [[decisions-log]].
 
 ---
+
+## 2026-11-28
+
+**Sketch inference can run on a dedicated FastAPI service.** `ml/api.py` now
+exposes `GET /health` and `POST /sketch`; `/sketch` accepts the same
+`imageDataUrl` data URL shape used by the app and returns `sketchDataUrl` plus
+a provider label. Vercel's same-origin `/api/sketch` route proxies to the
+FastAPI URL with the matching `SKETCH_API_KEY` bearer secret when
+`SKETCH_API_URL` and `SKETCH_API_KEY` are both configured. Both variables are
+server-only. Without the remote pair, local/Vercel preview behavior remains:
+Vercel rejects remote inference only outside local development, where
+`ml/infer_doodle.py` runs directly. See [[environment-variables]] and
+[[api-architecture]].
 
 ## 2026-10-14
 
